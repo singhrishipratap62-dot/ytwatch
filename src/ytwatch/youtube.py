@@ -100,6 +100,21 @@ def redact_secrets(text: str) -> str:
     return re.sub(r"(https?://[^:@/\s]*:)[^@/\s]+(@)", r"\1***\2", text)
 
 
+def cookies_file() -> Path | None:
+    """Return validated YTWATCH_COOKIES path if set, refusing missing files or shared permissions."""
+    raw = os.environ.get("YTWATCH_COOKIES", "").strip()
+    if not raw:
+        return None
+    path = Path(raw).expanduser()
+    if not path.is_file():
+        raise WatchError(f"YTWATCH_COOKIES file not found: {path}")
+    if os.name == "posix" and path.stat().st_mode & 0o077:
+        raise WatchError(
+            f"YTWATCH_COOKIES file {path} is accessible by group or others. Run: chmod 600 {path}"
+        )
+    return path
+
+
 class _Quiet:
     """yt-dlp must never print: stdout belongs to the MCP protocol."""
 
@@ -126,6 +141,8 @@ def _ydl(**options) -> yt_dlp.YoutubeDL:
     }
     if proxy := proxy_url():
         opts["proxy"] = proxy
+    if cookiefile := cookies_file():
+        opts["cookiefile"] = str(cookiefile)
     opts.update(options)
     return yt_dlp.YoutubeDL(opts)
 

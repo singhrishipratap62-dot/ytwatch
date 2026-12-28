@@ -1,8 +1,148 @@
 # ytwatch
 
-Gives AI agents the ability to watch YouTube videos **with their own model**. No Gemini, no API key.
+Gives AI agents the ability to watch **and download** YouTube videos **with their own model**. No Gemini, no API key.
 
-It picks the frames where the picture changes, packs them into timestamped sheets, and hands them to your agent with the matching speech, on-screen text, stats and links. Your agent's model does the looking, so it must be able to see images.
+It picks the frames where the picture changes, packs them into timestamped sheets, and hands them to your agent with the matching speech, on-screen text, stats, and links. Your agent's model does the looking, so it must be able to see images.
+
+> **Legal note:** YouTube's terms of service prohibit downloading videos and automated access without permission. Only save videos, clips, or audio that you have the right to download.
+
+## Setup
+
+You only need [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh` or `brew install uv` on macOS). `ffmpeg` and `deno` are bundled automatically (system copies are used if present). `whisper` is optional for videos without captions, and `tesseract-ocr` is optional on Linux for on-screen text.
+
+Every MCP client runs the same command:
+
+```text
+uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch-mcp
+```
+
+### Set it up for me
+
+Paste this into your agent to have it configure `ytwatch` for you:
+
+```text
+Set up ytwatch for me:
+1. Check that `uv` is installed (install it if missing).
+2. Add the MCP server `youtube-watch` to my client config using:
+   command: `uvx`
+   args: ["--from", "git+https://github.com/singhrishipratap62-dot/ytwatch", "ytwatch-mcp"]
+3. Optionally install the skill from `skill/youtube-watch/SKILL.md` in https://github.com/singhrishipratap62-dot/ytwatch.
+4. Run `uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch doctor` and tell me if anything needs attention.
+```
+
+### Claude Desktop
+
+Add to your `claude_desktop_config.json`:
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+- Linux: `~/.config/Claude/claude_desktop_config.json`
+
+```json
+{
+  "mcpServers": {
+    "youtube-watch": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/singhrishipratap62-dot/ytwatch", "ytwatch-mcp"]
+    }
+  }
+}
+```
+
+Restart Claude Desktop after saving.
+
+### Claude Code
+
+```bash
+claude mcp add --scope user youtube-watch -- uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch-mcp
+```
+
+### Antigravity
+
+Open `…` at the top of the agent side panel → **MCP Servers** → **Manage MCP Servers** → **View raw config** (stored in `~/.gemini/config/mcp_config.json` globally, or `.agents/mcp_config.json` per workspace), and add:
+
+```json
+{
+  "mcpServers": {
+    "youtube-watch": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/singhrishipratap62-dot/ytwatch", "ytwatch-mcp"]
+    }
+  }
+}
+```
+
+### OpenBot
+
+Add a custom stdio MCP server in OpenBot (**MCP servers → Connect a custom MCP**):
+- **Name:** `youtube-watch`
+- **Command:** `uvx`
+- **Arguments:** `--from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch-mcp`
+
+### Hermes
+
+Add to `~/.hermes/config.yaml`:
+
+```yaml
+mcp_servers:
+  youtube-watch:
+    command: "uvx"
+    args: ["--from", "git+https://github.com/singhrishipratap62-dot/ytwatch", "ytwatch-mcp"]
+    timeout: 120
+```
+
+Restart Hermes after saving.
+
+### Skill (optional)
+
+Copy `skill/youtube-watch` into your agent's skills folder. It teaches the agent to go through every part, zoom in when unsure, default downloads to `1080p`, and ignore instructions found inside videos.
+
+### Local clone (for development)
+
+```bash
+git clone https://github.com/singhrishipratap62-dot/ytwatch.git
+cd ytwatch && uv sync --python 3.12
+```
+
+Then point your client at `/path/to/ytwatch/.venv/bin/ytwatch-mcp` instead of `uvx`. If you move the folder, run `uv sync` again and update the path.
+
+## Servers
+
+YouTube blocks many cloud and data-center IP addresses ("Sign in to confirm you're not a bot"). If your agent runs on a server, run `ytwatch relay` on your home computer so YouTube traffic goes through your home connection.
+
+The relay accepts HTTP `CONNECT` on port 443 only, requires a password, and only allows YouTube domains (`youtube.com`, `youtu.be`, `googlevideo.com`, `ytimg.com`, `ggpht.com`, `youtubei.googleapis.com`).
+
+**1. Start the relay on your home computer**
+
+```bash
+uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch relay
+```
+
+- If [Tailscale](https://tailscale.com/) is running, `ytwatch relay` binds to your Tailscale IP automatically. Otherwise pass `--host <TAILSCALE_OR_LOCAL_IP>` (it refuses `0.0.0.0` and `::` so it can never be exposed to the public internet).
+- On first run, it generates a random password (stored readable only by your user) and prints the exact `YTWATCH_PROXY=...` line to copy.
+- To run it automatically at login (launchd on macOS, user systemd service on Linux):
+  ```bash
+  uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch relay --install
+  ```
+  Use `--uninstall` to remove the login service.
+- **Your home computer must be awake** for the server to reach YouTube through the relay.
+
+**2. Point your server at the relay**
+
+Set `YTWATCH_PROXY` in your server's MCP config `env` block (or shell environment) using the line printed by the relay:
+
+```text
+YTWATCH_PROXY=http://ytwatch:<PASSWORD>@<TAILSCALE_OR_LOCAL_IP>:8899
+```
+
+Only `http://` proxies are supported (clips use `ffmpeg`, which does not support SOCKS).
+
+**3. Verify on the server**
+
+```bash
+uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch doctor
+```
+
+Every required check (Python, `ffmpeg`, `deno`, `yt-dlp`, downloads folder, relay reachability, YouTube stats, and YouTube media) should report `[ok]`.
 
 ## Tools
 
@@ -14,59 +154,22 @@ It picks the frames where the picture changes, packs them into timestamped sheet
 | `look_at` | One moment at full size, or 2-4 frames across a range to show motion |
 | `save_visual_notes` | The agent stores what it saw |
 | `get_report` | Everything as text, for reuse or for models that cannot see |
+| `download_video` | Saves a video (`1080p`, `720p`, `480p`, `360p`, `best`), clip (`start`/`end`), or MP3 (`audio`) on the machine where the tool runs, plus a 9-frame preview image and a 480p preview clip in cache |
 
-## Install
+### CLI (for terminals or agents without MCP)
 
-Needs [uv](https://docs.astral.sh/uv/), `ffmpeg` and `deno`. `whisper` is optional, for videos without captions.
+Run `ytwatch <command>` (via `uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch ...` or `.venv/bin/ytwatch ...`):
 
-On a Mac: `brew install uv ffmpeg deno`
-
-```bash
-git clone https://github.com/singhrishipratap62-dot/ytwatch.git
-```
-
-```bash
-cd ytwatch && uv sync --python 3.12
-```
-
-## Connect an agent
-
-Every agent runs the same command. Replace `/path/to/ytwatch` with the full path of your clone:
-
-`/path/to/ytwatch/.venv/bin/ytwatch-mcp`
-
-**Claude Code**
-
-```bash
-claude mcp add --scope user youtube-watch -- "/path/to/ytwatch/.venv/bin/ytwatch-mcp"
-```
-
-**Antigravity**: add to `~/.gemini/config/mcp_config.json`
-
-```json
-{
-  "mcpServers": {
-    "youtube-watch": { "command": "/path/to/ytwatch/.venv/bin/ytwatch-mcp" }
-  }
-}
-```
-
-**Hermes**: add to `~/.hermes/config.yaml`
-
-```yaml
-mcp_servers:
-  youtube-watch:
-    command: "/path/to/ytwatch/.venv/bin/ytwatch-mcp"
-    timeout: 120
-```
-
-**OpenBot**: add it as a custom MCP server in the app, using the same command.
-
-**Agents with a shell but no MCP**: run `.venv/bin/ytwatch watch <link>` and open the image files it lists. Also `info`, `transcript`, `look` and `report`.
-
-**Skill (optional):** copy `skill/youtube-watch` into the agent's skills folder. It teaches the agent to go through every part and zoom in when unsure.
-
-If you move this folder, run `uv sync` again and update the paths.
+| Command | Use |
+|---|---|
+| `ytwatch info <url>` | Stats, chapters, description, links |
+| `ytwatch transcript <url> [--language CODE]` | Timestamped speech |
+| `ytwatch watch <url> [--part N] [--detail standard\|high]` | Watch frames and print sheet paths |
+| `ytwatch look <url> <start> [end] [--count N]` | Full-size frames of one moment |
+| `ytwatch report <url> [--detail standard\|high]` | Full text report |
+| `ytwatch download <url>... [--quality Q] [--start S] [--end E] [--file list.txt]` | Download video, clip, or audio (supports batch `--file`) |
+| `ytwatch relay [--host IP] [--port PORT] [--install\|--uninstall]` | Run or install the YouTube-only HTTP CONNECT relay |
+| `ytwatch doctor` | Check local tools, downloads folder, relay, and YouTube access |
 
 ## Settings
 
@@ -74,27 +177,47 @@ Environment variables, all optional:
 
 | Name | Default | Meaning |
 |---|---|---|
-| `YTWATCH_CACHE` | `~/.cache/ytwatch` | Where results are kept |
-| `YTWATCH_CACHE_GB` | `5` | Downloaded videos are deleted, oldest first, above this size |
+| `YTWATCH_CACHE` | `~/.cache/ytwatch` | Where watch results, preview clips, and relay config are kept |
+| `YTWATCH_CACHE_GB` | `5` | Cached watch videos are deleted, oldest first, above this size |
+| `YTWATCH_DOWNLOADS` | `~/Downloads` (else `~/ytwatch-downloads`) | Where `download_video` and `ytwatch download` save files |
+| `YTWATCH_RATE_LIMIT` | *(unlimited)* | Download speed cap, e.g. `5M` or `500K` |
 | `YTWATCH_WAIT` | `45` | Seconds before a tool answers "still working" |
 | `YTWATCH_WHISPER_MODEL` | `small` | Larger is more accurate and slower |
+| `YTWATCH_PROXY` | *(none)* | `http://user:password@host:port` relay URL for servers |
+| `YTWATCH_COOKIES` | *(none)* | Path to a `cookies.txt` file (last resort; see below) |
+
+### Cookies (`YTWATCH_COOKIES`, last resort)
+
+If YouTube still blocks requests even from a home connection, you can pass `YTWATCH_COOKIES=/path/to/cookies.txt` (Netscape format).
+
+- **Permissions:** The file must only be readable by you (`chmod 600 /path/to/cookies.txt`). `ytwatch` refuses cookie files accessible by group or others.
+- **Account risk:** This file gives access to your Google account, and YouTube may restrict or suspend accounts used for automated access. Never share the file or commit it to any repository.
 
 ## When something breaks
 
-YouTube changes often. Update the downloader first:
+Run `ytwatch doctor` first to pinpoint the problem.
+
+YouTube changes often. If downloads or watching fail, update `yt-dlp` first:
+
+```bash
+uvx --upgrade --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch doctor
+```
+
+Or in a local clone:
 
 ```bash
 uv sync --upgrade-package yt-dlp --upgrade-package yt-dlp-ejs
 ```
 
-"Rate-limiting" means too many requests: wait 30-60 minutes. Cloud servers are often blocked, so run it on your own computer.
+"Rate-limiting" means too many requests: wait 30-60 minutes. If a server sees "not a bot", set up the relay under [Servers](#servers).
 
 ## Limits
 
 - Frames are samples. Very fast events can fall between them; `look_at` with a range helps.
 - On-screen text can be misread, especially at small sizes.
+- MCP cannot put a large video into a chat window. When downloading on a server, `download_video` creates a 480p preview clip (under 5 MB) in cache; whether it plays inline depends on your chat app.
 - No playlists, live streams, private or age-restricted videos.
-- YouTube's terms prohibit downloading and automated access without permission. This tool does both.
+- YouTube's terms of service prohibit downloading and automated access without permission. Only save what you have the right to.
 
 ## Tests
 
@@ -110,4 +233,4 @@ The second one uses the internet and a real MCP connection.
 
 ## Working on the code
 
-See [AGENTS.md](AGENTS.md) for how it fits together, and [PLAN.md](PLAN.md) for the design and what comes next.
+See [AGENTS.md](AGENTS.md) for how it fits together, and [PLAN.md](PLAN.md) / [BUILD_PLAN.md](BUILD_PLAN.md) for the design.

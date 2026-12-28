@@ -16,12 +16,16 @@ Run both before calling a change done. To try it by hand: `.venv/bin/ytwatch wat
 
 | File | Job |
 |---|---|
+| `src/ytwatch/tools.py` | Locates `ffmpeg` and `deno` (system copy first, else bundled PyPI copy) |
 | `src/ytwatch/youtube.py` | Everything that talks to YouTube: link checking, stats, captions, downloads, Whisper |
 | `src/ytwatch/frames.py` | Scanning, choosing frames, extracting them, packing sheets |
 | `src/ytwatch/ocr.py` | On-screen text. Apple Vision on Mac, Tesseract elsewhere |
 | `src/ytwatch/watch.py` | Jobs, cache, and the text agents read. The main logic. |
-| `src/ytwatch/server.py` | MCP tools. Thin: call `watch.py`, attach images |
-| `src/ytwatch/cli.py` | The same tools for a terminal |
+| `src/ytwatch/save.py` | Safe downloads, clips, MP3 audio, disk checks, and preview images/clips |
+| `src/ytwatch/relay.py` | Password-protected HTTP CONNECT relay for YouTube traffic and login-service install |
+| `src/ytwatch/doctor.py` | `ytwatch doctor` environment, relay, and YouTube connectivity checks |
+| `src/ytwatch/server.py` | MCP tools. Thin: call `watch.py` / `save.py`, attach images and resource links |
+| `src/ytwatch/cli.py` | The same tools for a terminal, plus `download`, `relay`, and `doctor` |
 | `skill/youtube-watch/SKILL.md` | Teaches agents how to use the tools |
 
 How `watch_video` runs: `server.watch_video` → `watch.watch` → `watch.looked` → a background job in `watch._looked`, which downloads the video and its smallest copy, scans the small one, extracts frames from the full one, reads text, and packs sheets.

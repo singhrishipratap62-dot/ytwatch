@@ -43,6 +43,7 @@ What this means in practice:
 | `look_at(url, start, end, count)` | Up to 4 full-size frames of one moment, with their text |
 | `save_visual_notes(url, part, notes)` | Stores what the agent's model saw |
 | `get_report(url)` | Everything in one text document, including saved notes |
+| `download_video(url, quality, start, end)` | Saves a video, clip, or MP3 audio locally, with a preview image and 480p clip |
 
 ## How frames are chosen
 

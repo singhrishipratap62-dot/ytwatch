@@ -22,6 +22,9 @@ class WatchError(Exception):
     """A problem worth telling the agent about in plain words."""
 
 
+from . import tools  # noqa: E402
+
+
 def video_id(url: str) -> str:
     """Return the video ID, refusing anything that is not a single YouTube video."""
     url = url.strip()
@@ -58,8 +61,18 @@ class _Quiet:
 
 
 def _ydl(**options) -> yt_dlp.YoutubeDL:
-    return yt_dlp.YoutubeDL({"quiet": True, "noprogress": True, "noplaylist": True, "logger": _Quiet(),
-                             "retries": 5, "concurrent_fragment_downloads": 4, "color": "never", **options})
+    return yt_dlp.YoutubeDL({
+        "quiet": True,
+        "noprogress": True,
+        "noplaylist": True,
+        "logger": _Quiet(),
+        "retries": 5,
+        "concurrent_fragment_downloads": 4,
+        "color": "never",
+        "ffmpeg_location": tools.ffmpeg(),
+        "js_runtimes": {"deno": {"path": tools.deno()}},
+        **options,
+    })
 
 
 def _explain(error: Exception) -> WatchError:

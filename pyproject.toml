@@ -8,6 +8,8 @@ dependencies = [
     "yt-dlp[default]",
     "pillow>=11",
     "numpy>=2",
+    "deno",
+    "imageio-ffmpeg",
     "pyobjc-framework-Vision>=11; sys_platform == 'darwin'",
 ]
 

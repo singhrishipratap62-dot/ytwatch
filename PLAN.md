@@ -1,6 +1,6 @@
 # YouTube watcher for AI agents: plan
 
-Built on 28 Dec 2026. Setup and use are in README.md.
+Watching (phase 1) was built on 28 Dec 2026; setup and use are in README.md. Downloads and sharing are planned at the end of this file and not built yet.
 
 ## Goal
 
@@ -85,3 +85,74 @@ Python, the MCP SDK, yt-dlp, ffmpeg, Apple Vision for on-screen text (Tesseract 
 ## Not in this version
 
 Playlists, live streams, private videos, other sites, a web interface.
+
+# Next: downloads and sharing
+
+## Who it is for
+
+Anyone can install their own copy. Nobody runs a shared server for others: that would cost money, get blocked by YouTube, and make its owner responsible for everyone's downloads.
+
+## Where it runs
+
+**Next to the agent, on the same machine.** That one rule decides where files go.
+
+| Agent | Tool runs on | Downloads land in |
+|---|---|---|
+| Claude, Antigravity or another desktop app | That laptop | The Downloads folder |
+| OpenBot, Hermes or another agent on a server | That server | A downloads folder there; the agent sends the preview through its own chat |
+
+Hosts ruled out:
+
+- **Vercel.** Its fair-use rules list scrapers as never allowed. Responses are limited to 4.5 MB, and nothing is kept between runs.
+- **Any free cloud host as the default.** YouTube often blocks data-centre addresses.
+
+## Phase 2: downloads
+
+New tool: `download_video(url, quality, start, end)`
+
+- **Quality:** `1080p` (default), `720p`, `480p`, `best`, or `audio`. Video is saved as MP4 with H.264 where YouTube offers it, so it plays anywhere.
+- **Clips:** give start and end to save only that stretch.
+- **Name:** the video title, cleaned up, plus the video ID.
+- **Folder:** `YTWATCH_DOWNLOADS` if set, else `~/Downloads`, else `~/ytwatch-downloads`. The agent cannot choose another folder, so a hostile video description cannot make it write elsewhere.
+- **Disk check:** refuse, with the sizes, if the file would leave less than 2 GB free.
+- **Long downloads** use the same background jobs as `watch_video`, and report progress.
+- **Kept:** the cache limit never deletes these files.
+
+What the agent gets back:
+
+1. The full path, size, length and resolution
+2. A preview image: a sheet of frames
+3. The path of a small preview clip (about 10 seconds, a few MB) that chat apps can send
+4. A link to the file, for apps that can open one
+
+MCP cannot push a large video into a chat window. In a desktop app the video appears in Downloads and the chat shows the preview. On a server, the agent sends the clip or file through its own chat channel. The skill will tell it how.
+
+Done when: each quality plays in QuickTime, a clip starts and ends within a second of the request, a full disk is refused, and Claude Code downloads a video from a plain request.
+
+## Phase 3: running on servers
+
+1. Test on Linux: install, watch, download. Text reading uses Tesseract and transcription uses the processor, so both are weaker or slower than on a Mac.
+2. Test whether YouTube allows the server. **This is the biggest unknown.**
+3. If it is blocked, add `YTWATCH_PROXY`, which sends only YouTube traffic through another connection. Over a private network such as Tailscale, that can be the owner's own home computer, at no cost. It must be awake.
+4. Add `ytwatch doctor`: checks ffmpeg, deno, text reading, YouTube access and the downloads folder, and says how to fix each problem.
+
+Done when: an agent on a Linux server watches and downloads a video without help.
+
+## Phase 4: sharing
+
+1. One-line install, with no cloning. Already tried from a Git repo and works:
+
+   ```bash
+   uvx --python 3.12 --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch-mcp
+   ```
+
+2. Setup steps for each agent using that line, so no folder paths are needed.
+3. A licence, then make the repo public.
+4. A clear note that YouTube's terms prohibit downloading without permission, and that users should only save what they have the right to.
+
+Done when: someone else installs it from the README alone.
+
+## Later, if wanted
+
+- One shared copy for your own machines, over a private network with a password, instead of one per machine
+- Phone and web chat apps, which cannot reach a tool on your laptop without that shared copy

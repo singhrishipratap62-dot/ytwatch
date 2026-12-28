@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -11,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from .tools import ffmpeg
 from .youtube import WatchError
 
 RATE = 2             # thumbnails scanned per second
@@ -18,13 +18,6 @@ SMALL = (160, 90)
 NEW_SCENE = 0.08     # share of the picture that must change to start a new scene
 SAME = 0.001         # below this, two frames are the same picture
 LONGEST = 30         # seconds before a long scene is split
-
-
-def ffmpeg() -> str:
-    exe = shutil.which("ffmpeg") or shutil.which("ffmpeg", path="/opt/homebrew/bin:/usr/local/bin")
-    if not exe:
-        raise WatchError("ffmpeg is not installed. On a Mac: brew install ffmpeg")
-    return exe
 
 
 def scan(video: Path) -> np.ndarray:

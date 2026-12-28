@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import relay, save, watch, youtube
+from . import doctor, relay, save, watch, youtube
 from .youtube import WatchError
 
 _URL_RE = re.compile(r"https?://[^\s<>\"')\]`]+")
@@ -141,6 +141,8 @@ def main() -> None:
     rl.add_argument("--install", action="store_true")
     rl.add_argument("--uninstall", action="store_true")
 
+    commands.add_parser("doctor")
+
     a = parser.parse_args()
 
     if a.command == "download":
@@ -153,6 +155,12 @@ def main() -> None:
                 print(out)
         except WatchError as error:
             sys.exit(f"Error: {error}")
+        return
+    if a.command == "doctor":
+        out, code = doctor.run_doctor()
+        print(out)
+        if code:
+            sys.exit(code)
         return
 
     def run() -> str:

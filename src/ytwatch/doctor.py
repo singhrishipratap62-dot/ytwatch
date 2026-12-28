@@ -96,7 +96,7 @@ def _check_ocr() -> tuple[str, bool]:
 
 
 def _check_whisper() -> tuple[str, bool]:
-    path = shutil.which("whisper")
+    path = shutil.which("whisper") or shutil.which("whisper", path="/opt/homebrew/bin:/usr/local/bin")
     if path:
         return _format_line("ok", "Whisper", path), True
     return _format_line(

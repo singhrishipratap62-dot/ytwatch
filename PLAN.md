@@ -1,6 +1,6 @@
 # YouTube watcher for AI agents: plan
 
-Watching (phase 1) was built on 28 Dec 2026; setup and use are in README.md. Downloads, server use and sharing are planned in BUILD_PLAN.md and not built yet.
+Watching, downloads, server relay support, and sharing were built on 28 Dec 2026; setup and use are in README.md, and the build notes are in BUILD_PLAN.md.
 
 ## Goal
 
@@ -87,6 +87,6 @@ Python, the MCP SDK, yt-dlp, ffmpeg, Apple Vision for on-screen text (Tesseract 
 
 Playlists, live streams, private videos, other sites, a web interface.
 
-# Next: downloads, servers and sharing
+# Downloads, servers and sharing
 
-Not built yet. The full task list, with what has already been proven on a real server, is in [BUILD_PLAN.md](BUILD_PLAN.md).
+Implemented on 28 Dec 2026 (`download_video`, `ytwatch relay`, `ytwatch doctor`, bundled `ffmpeg`/`deno`, and `YTWATCH_COOKIES`). The task list and server proof notes are in [BUILD_PLAN.md](BUILD_PLAN.md).

@@ -57,7 +57,7 @@ def _patch_all_ok(monkeypatch, tmp_path, ydl=None):
     monkeypatch.setattr(doctor.tools, "ffmpeg", lambda: "/usr/bin/ffmpeg")
     monkeypatch.setattr(doctor.tools, "deno", lambda: "/usr/bin/deno")
     monkeypatch.setattr(doctor.ocr, "engine", lambda: "Tesseract")
-    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/usr/bin/whisper" if name == "whisper" else None)
+    monkeypatch.setattr(doctor.shutil, "which", lambda name, path=None: "/usr/bin/whisper" if name == "whisper" else None)
     monkeypatch.setattr(doctor.shutil, "disk_usage", lambda path: SimpleNamespace(total=100 * 1024**3, used=50 * 1024**3, free=50 * 1024**3))
     monkeypatch.setattr(doctor.youtube, "fetch_info", lambda vid: {"id": vid, "title": "Test Video"})
     fake_ydl = ydl or _FakeYDL()
@@ -90,13 +90,27 @@ def test_doctor_all_checks_pass(monkeypatch, tmp_path):
 def test_doctor_optional_checks_missing_still_pass(monkeypatch, tmp_path):
     _patch_all_ok(monkeypatch, tmp_path)
     monkeypatch.setattr(doctor.ocr, "engine", lambda: None)
-    monkeypatch.setattr(doctor.shutil, "which", lambda name: None)
+    monkeypatch.setattr(doctor.shutil, "which", lambda name, path=None: None)
 
     out, code = doctor.run_doctor()
     assert code == 0
     assert "[warn] Text reading (OCR): none installed (optional)" in out
     assert "Fix:" in out
     assert "[warn] Whisper: not installed (optional)" in out
+
+
+def test_doctor_whisper_homebrew_fallback(monkeypatch, tmp_path):
+    _patch_all_ok(monkeypatch, tmp_path)
+
+    def fake_which(name, path=None):
+        if name == "whisper" and path == "/opt/homebrew/bin:/usr/local/bin":
+            return "/opt/homebrew/bin/whisper"
+        return None
+
+    monkeypatch.setattr(doctor.shutil, "which", fake_which)
+    out, code = doctor.run_doctor()
+    assert code == 0
+    assert "[ok] Whisper: /opt/homebrew/bin/whisper" in out
 
 
 def test_doctor_fails_when_ffmpeg_missing(monkeypatch, tmp_path):

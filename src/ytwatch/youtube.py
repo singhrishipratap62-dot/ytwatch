@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import yt_dlp
 
@@ -48,6 +49,57 @@ def video_id(url: str) -> str:
     return found
 
 
+_PROXY_UNREACHABLE = (
+    "unable to connect to proxy",
+    "cannot connect to proxy",
+    "proxyerror",
+    "tunnel connection failed",
+    "connectionerror",
+    "connectionrefusederror",
+    "connection refused",
+)
+
+
+def proxy_url() -> str | None:
+    """Return validated YTWATCH_PROXY if set, refusing non-http schemes and malformed URLs."""
+    raw = os.environ.get("YTWATCH_PROXY", "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = urlparse(raw)
+        _ = parsed.port
+    except ValueError:
+        raise WatchError("Invalid YTWATCH_PROXY: expected http://user:password@host:port.") from None
+    if parsed.scheme != "http":
+        scheme = parsed.scheme or "missing scheme"
+        raise WatchError(
+            f"Unsupported YTWATCH_PROXY ({scheme}): only http:// proxies are supported (ffmpeg does not support SOCKS)."
+        )
+    if not parsed.hostname:
+        raise WatchError("Invalid YTWATCH_PROXY: missing hostname (expected http://user:password@host:port).")
+    return raw
+
+
+def redact_secrets(text: str) -> str:
+    """Strip proxy passwords from any error or log text."""
+    raw_proxy = os.environ.get("YTWATCH_PROXY", "").strip()
+    if raw_proxy:
+        try:
+            parsed = urlparse(raw_proxy)
+            if parsed.password:
+                if parsed.username:
+                    text = text.replace(f"{parsed.username}:{parsed.password}@", f"{parsed.username}:***@")
+                text = text.replace(raw_proxy, raw_proxy.replace(f":{parsed.password}@", ":***@"))
+                if len(parsed.password) >= 4:
+                    text = text.replace(parsed.password, "***")
+                    decoded = unquote(parsed.password)
+                    if decoded != parsed.password and len(decoded) >= 4:
+                        text = text.replace(decoded, "***")
+        except ValueError:
+            pass
+    return re.sub(r"(https?://[^:@/\s]*:)[^@/\s]+(@)", r"\1***\2", text)
+
+
 class _Quiet:
     """yt-dlp must never print: stdout belongs to the MCP protocol."""
 
@@ -56,12 +108,12 @@ class _Quiet:
 
     def debug(self, msg): pass
     def info(self, msg): pass
-    def warning(self, msg): self.warnings.append(msg)
-    def error(self, msg): self.warnings.append(msg)
+    def warning(self, msg): self.warnings.append(redact_secrets(str(msg)))
+    def error(self, msg): self.warnings.append(redact_secrets(str(msg)))
 
 
 def _ydl(**options) -> yt_dlp.YoutubeDL:
-    return yt_dlp.YoutubeDL({
+    opts = {
         "quiet": True,
         "noprogress": True,
         "noplaylist": True,
@@ -71,14 +123,24 @@ def _ydl(**options) -> yt_dlp.YoutubeDL:
         "color": "never",
         "ffmpeg_location": tools.ffmpeg(),
         "js_runtimes": {"deno": {"path": tools.deno()}},
-        **options,
-    })
+    }
+    if proxy := proxy_url():
+        opts["proxy"] = proxy
+    opts.update(options)
+    return yt_dlp.YoutubeDL(opts)
 
 
 def _explain(error: Exception) -> WatchError:
-    text = re.sub(r"\x1b\[[0-9;]*m", "", str(error)).replace("ERROR: ", "")
-    if "not a bot" in text or "429" in text:
-        text = "YouTube is rate-limiting this computer. Wait 30-60 minutes and try again."
+    text = redact_secrets(re.sub(r"\x1b\[[0-9;]*m", "", str(error)).replace("ERROR: ", ""))
+    lower = text.lower()
+    if os.environ.get("YTWATCH_PROXY", "").strip() and (
+        isinstance(error, ConnectionError) or any(marker in lower for marker in _PROXY_UNREACHABLE)
+    ):
+        return WatchError("Your home computer's relay is not answering. It may be asleep or off.")
+    if "not a bot" in lower:
+        return WatchError("YouTube is blocking this computer's internet address. Set up the relay: see 'Servers' in the README.")
+    if "429" in text:
+        return WatchError("YouTube is rate-limiting this computer. Wait 30-60 minutes and try again.")
     return WatchError(text[:500])
 
 

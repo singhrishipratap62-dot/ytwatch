@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import functools
+import mimetypes
 from pathlib import Path
 
 import anyio
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.server.fastmcp.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.types import ResourceLink, ToolAnnotations
 
 from . import save, watch
 from .youtube import WatchError
@@ -94,12 +95,42 @@ def get_report(url: str, detail: str = "standard") -> str:
     return f"Full report file: {path}\n\n{text}"
 
 
+_MIME_TYPES = {
+    ".mp4": "video/mp4",
+    ".mkv": "video/x-matroska",
+    ".webm": "video/webm",
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+}
+
+
+def _mime_type(path: Path) -> str:
+    return _MIME_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+
+
 @tool(read_only=False)
-def download_video(url: str, quality: str = "1080p", start: str = "", end: str = "") -> str:
+def download_video(url: str, quality: str = "1080p", start: str = "", end: str = "") -> list:
     """Save a YouTube video (or a clip or MP3 audio) as a file on the computer where this tool runs.
+    For video downloads, also generates a 9-frame preview image (returned here) and a short 480p preview clip in cache.
     quality: '1080p' (default), '720p', '480p', '360p', 'best', or 'audio'.
     start and end are optional (seconds or mm:ss) to save only a clip."""
-    return save.describe(save.download(url, quality, start, end))
+    result = save.download(url, quality, start, end)
+    text = save.describe(result)
+    file_path = Path(result["path"])
+    items: list = [text]
+    if result.get("preview_image"):
+        img_path = Path(result["preview_image"])
+        if img_path.is_file():
+            items.append(Image(path=img_path))
+    items.append(
+        ResourceLink(
+            type="resource_link",
+            uri=file_path.as_uri(),
+            name=file_path.name,
+            mimeType=_mime_type(file_path),
+        )
+    )
+    return items
 
 
 def main() -> None:

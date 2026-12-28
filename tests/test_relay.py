@@ -274,3 +274,17 @@ def test_install_uninstall_linux_and_macos(tmp_path, monkeypatch):
     removed_mac = relay.uninstall_service(platform="darwin", home=tmp_path)
     assert removed_mac == plist
     assert not plist.exists()
+
+
+def test_run_relay_install_formats_ipv6_proxy_url(tmp_path, monkeypatch):
+    monkeypatch.setattr(relay, "install_service", lambda host, port: tmp_path / "ytwatch-relay.service")
+    monkeypatch.setattr(relay, "load_or_create_password", lambda: "test-pw-123")
+
+    out_v6 = relay.run_relay(host="::1", port=8899, install=True)
+    assert out_v6 is not None
+    assert "YTWATCH_PROXY=http://ytwatch:test-pw-123@[::1]:8899" in out_v6
+
+    out_v4 = relay.run_relay(host="100.64.0.5", port=8899, install=True)
+    assert out_v4 is not None
+    assert "YTWATCH_PROXY=http://ytwatch:test-pw-123@100.64.0.5:8899" in out_v4
+

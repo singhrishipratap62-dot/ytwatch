@@ -490,7 +490,7 @@ def run_relay(
     if install:
         service_path = install_service(bound_host, port)
         server = RelayServer(bound_host, port, password)
-        return f"Installed relay service at {service_path}.\nYTWATCH_PROXY=http://ytwatch:{password}@{bound_host}:{port}"
+        return f"Installed relay service at {service_path}.\nYTWATCH_PROXY={server.proxy_url()}"
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stderr)
     server = RelayServer(bound_host, port, password)

@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import save, watch, youtube
+from . import relay, save, watch, youtube
 from .youtube import WatchError
 
 _URL_RE = re.compile(r"https?://[^\s<>\"')\]`]+")
@@ -59,6 +59,7 @@ def _run_download(args: argparse.Namespace) -> None:
         raw_links.extend(file_links)
         skipped_repeats += file_skipped
 
+    # Deduplicate combined list by video ID while preserving order
     links: list[str] = []
     seen_vids: set[str] = set()
     for link in raw_links:
@@ -134,10 +135,24 @@ def main() -> None:
     dl.add_argument("--end", default="")
     dl.add_argument("--file")
 
+    rl = commands.add_parser("relay")
+    rl.add_argument("--host", default=None)
+    rl.add_argument("--port", type=int, default=relay.DEFAULT_PORT)
+    rl.add_argument("--install", action="store_true")
+    rl.add_argument("--uninstall", action="store_true")
+
     a = parser.parse_args()
 
     if a.command == "download":
         _run_download(a)
+        return
+    if a.command == "relay":
+        try:
+            out = relay.run_relay(a.host, a.port, install=a.install, uninstall=a.uninstall)
+            if out:
+                print(out)
+        except WatchError as error:
+            sys.exit(f"Error: {error}")
         return
 
     def run() -> str:

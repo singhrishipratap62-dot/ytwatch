@@ -1,6 +1,6 @@
 # Guide for coding agents
 
-ytwatch is an MCP server that lets AI agents watch YouTube videos with their own model. Read this before changing code. Design reasons are in PLAN.md; user setup is in README.md.
+ytwatch is an MCP server that lets AI agents watch YouTube videos with their own model. Read this before changing code. Design reasons are in PLAN.md; user setup is in README.md. **The next work to do is in BUILD_PLAN.md.**
 
 ## Set up and check
 
@@ -43,7 +43,7 @@ How `watch_video` runs: `server.watch_video` → `watch.watch` → `watch.looked
 - Whisper on music retries for minutes unless `--temperature_increment_on_fallback None` is set.
 - YouTube's `language` field can be wrong. Prefer the caption track ending in `-orig` when languages disagree.
 - `yt-dlp` needs `deno` and the `yt-dlp-ejs` package to solve YouTube's challenges. If downloads fail, update `yt-dlp` first.
-- YouTube often blocks data-centre addresses, so cloud hosting is not a drop-in option.
+- YouTube blocks many data-centre addresses. An Oracle Cloud server was refused on every video, and worked once its YouTube traffic went through a home computer.
 
 ## Changing a tool
 

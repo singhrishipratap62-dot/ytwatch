@@ -10,7 +10,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from . import watch
+from . import save, watch
 from .youtube import WatchError
 
 mcp = FastMCP("youtube-watch", instructions=(
@@ -92,6 +92,14 @@ def get_report(url: str, detail: str = "standard") -> str:
     if len(text) > REPORT_LIMIT:
         text = text[:REPORT_LIMIT] + "\n\n[Cut here because it is long.]"
     return f"Full report file: {path}\n\n{text}"
+
+
+@tool(read_only=False)
+def download_video(url: str, quality: str = "1080p", start: str = "", end: str = "") -> str:
+    """Save a YouTube video (or a clip or MP3 audio) as a file on the computer where this tool runs.
+    quality: '1080p' (default), '720p', '480p', '360p', 'best', or 'audio'.
+    start and end are optional (seconds or mm:ss) to save only a clip."""
+    return save.describe(save.download(url, quality, start, end))
 
 
 def main() -> None:

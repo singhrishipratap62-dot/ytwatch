@@ -12,7 +12,7 @@ from pathlib import Path
 import yt_dlp
 from yt_dlp.utils import download_range_func
 
-from . import watch, youtube
+from . import frames, watch, youtube
 from .frames import clock
 from .youtube import WatchError
 
@@ -222,6 +222,62 @@ def _find_downloaded_file(tmp_dir: Path) -> Path | None:
     return max(candidates, key=lambda p: p.stat().st_size)
 
 
+def _preview_paths(vid: str, quality: str, clip_tag: str) -> tuple[Path, Path, Path, str]:
+    tag = f"{quality}-{clip_tag or 'full'}"
+    home = watch.folder(vid)
+    return (
+        home / f"preview-{tag}.jpg",
+        home / f"preview-{tag}.mp4",
+        home / "preview-frames",
+        f"{tag}-",
+    )
+
+
+def _ensure_previews(
+    media_path: Path,
+    vid: str,
+    quality: str,
+    clip_tag: str,
+    duration: float,
+    notes: list[str],
+    say=None,
+) -> tuple[str | None, str | None, dict]:
+    if quality == "audio":
+        return None, None, {}
+    img_path, clip_path, frames_dir, prefix = _preview_paths(vid, quality, clip_tag)
+    img_cached = img_path.is_file() and img_path.stat().st_size > 0
+    clip_cached = clip_path.is_file() and clip_path.stat().st_size > 0
+    probed: dict = {}
+    if img_cached and clip_cached:
+        return str(img_path), str(clip_path), probed
+
+    if say:
+        say("creating previews")
+    try:
+        probed = frames.probe_media(media_path)
+    except OSError:
+        probed = {}
+    actual_duration = probed.get("duration") or duration
+
+    out_img: str | None = str(img_path) if img_cached else None
+    out_clip: str | None = str(clip_path) if clip_cached else None
+    try:
+        if not img_cached:
+            frames.preview_sheet(media_path, img_path, frames_dir, duration=actual_duration, prefix=prefix)
+            out_img = str(img_path)
+    except (WatchError, OSError) as error:
+        notes.append(f"Preview image skipped: {error}")
+
+    try:
+        if not clip_cached:
+            frames.preview_clip(media_path, clip_path, duration=actual_duration)
+            out_clip = str(clip_path)
+    except (WatchError, OSError) as error:
+        notes.append(f"Preview clip skipped: {error}")
+
+    return out_img, out_clip, probed
+
+
 def download(url: str, quality: str = "1080p", start: str = "", end: str = "") -> dict:
     """Download a YouTube video, clip, or audio to the downloads folder."""
     if quality not in QUALITIES:
@@ -240,20 +296,31 @@ def download(url: str, quality: str = "1080p", start: str = "", end: str = "") -
     for ext in _expected_exts(quality):
         existing = dl_dir / build_filename(details["title"], vid, quality, ext, clip_tag)
         if existing.is_file() and existing.stat().st_size > 0:
+            notes = ["File already exists; skipped download."]
+            preview_image, preview_clip, probed = _ensure_previews(
+                existing, vid, quality, clip_tag, clip_duration, notes
+            )
+            if not probed and quality != "audio":
+                try:
+                    probed = frames.probe_media(existing)
+                except OSError:
+                    probed = {}
             return {
                 "id": vid,
                 "title": details["title"],
                 "path": str(existing),
                 "size": existing.stat().st_size,
-                "duration": clip_duration,
+                "duration": probed.get("duration") or clip_duration,
                 "quality": quality,
                 "start": start_sec if is_clip else None,
                 "end": end_sec if is_clip else None,
-                "width": details.get("width"),
-                "height": details.get("height"),
-                "vcodec": None,
-                "acodec": None,
-                "notes": ["File already exists; skipped download."],
+                "width": probed.get("width") or details.get("width"),
+                "height": probed.get("height") or details.get("height"),
+                "vcodec": probed.get("vcodec"),
+                "acodec": probed.get("acodec"),
+                "preview_image": preview_image,
+                "preview_clip": preview_clip,
+                "notes": notes,
                 "already_existed": True,
             }
 
@@ -321,30 +388,38 @@ def download(url: str, quality: str = "1080p", start: str = "", end: str = "") -
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
         notes: list[str] = []
-        width, height = meta["width"], meta["height"]
+        preview_image, preview_clip, probed = _ensure_previews(
+            final_path, vid, quality, clip_tag, clip_duration, notes, say=say
+        )
+        width = meta["width"] or probed.get("width")
+        height = meta["height"] or probed.get("height")
+        vcodec = meta["vcodec"] or probed.get("vcodec")
+        acodec = meta["acodec"] or probed.get("acodec")
         if quality in ("1080p", "720p", "480p", "360p") and width and height:
             target = int(quality[:-1])
             actual_short = min(width, height)
             if actual_short < target:
                 notes.append(f"Requested {quality}, but the best available resolution was {width}x{height}.")
-        if quality == "best" and meta["vcodec"]:
-            vc = meta["vcodec"].lower()
+        if quality == "best" and vcodec:
+            vc = vcodec.lower()
             if vc.startswith(("av01", "av1", "vp9", "vp09")):
-                notes.append(f"Video uses {meta['vcodec']}, which may not play on older devices.")
+                notes.append(f"Video uses {vcodec}, which may not play on older devices.")
 
         return {
             "id": vid,
             "title": details["title"],
             "path": str(final_path),
             "size": final_path.stat().st_size,
-            "duration": clip_duration,
+            "duration": probed.get("duration") or clip_duration,
             "quality": quality,
             "start": start_sec if is_clip else None,
             "end": end_sec if is_clip else None,
             "width": width,
             "height": height,
-            "vcodec": meta["vcodec"],
-            "acodec": meta["acodec"],
+            "vcodec": vcodec,
+            "acodec": acodec,
+            "preview_image": preview_image,
+            "preview_clip": preview_clip,
             "notes": notes,
             "already_existed": False,
         }
@@ -374,6 +449,19 @@ def describe(result: dict) -> str:
         f"Resolution: {res}",
         f"Codecs: {codecs}",
     ]
+    if result.get("preview_image"):
+        lines.append(f"Preview image: {result['preview_image']}")
+    if result.get("preview_clip"):
+        lines.append(f"Preview clip: {result['preview_clip']}")
     for note in result.get("notes") or []:
         lines.append(f"Note: {note}")
+    if result["quality"] != "audio":
+        lines.append(
+            "Next: Tell the user where the file is saved, or, if the user is elsewhere, send the preview clip through your chat."
+        )
+        lines.append(
+            "Limit: MCP cannot put a large video into a chat window; whether a clip plays inside the chat depends on the app."
+        )
+    else:
+        lines.append("Next: Tell the user where the file is saved.")
     return "\n".join(lines)

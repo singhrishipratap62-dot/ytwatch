@@ -67,7 +67,8 @@ def test_disallowed_hosts(host):
     assert not relay.is_allowed_host(host)
 
 
-@pytest.mark.parametrize("bad_host", ["0.0.0.0", "::", "[::]", "::0", "0:0:0:0:0:0:0:0", "", "   "])
+@pytest.mark.parametrize("bad_host", ["0.0.0.0", "::", "[::]", "::0", "0:0:0:0:0:0:0:0", "", "   ",
+                                      "0", "0x0", "::ffff:0.0.0.0", "8.8.8.8", "2606:4700::1111"])
 def test_refuses_public_or_empty_bind(bad_host):
     with pytest.raises(WatchError):
         relay.validate_bind_host(bad_host)

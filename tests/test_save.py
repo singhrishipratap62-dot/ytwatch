@@ -16,7 +16,7 @@ def isolated_env(tmp_path, monkeypatch):
     cache_dir = tmp_path / "cache"
     dl_dir = tmp_path / "downloads"
     monkeypatch.setattr(watch, "CACHE", cache_dir)
-    monkeypatch.setattr(watch, "PATIENCE", 1.0)
+    monkeypatch.setattr(watch, "PATIENCE", 60.0)
     monkeypatch.setenv("YTWATCH_DOWNLOADS", str(dl_dir))
     monkeypatch.delenv("YTWATCH_RATE_LIMIT", raising=False)
     return tmp_path

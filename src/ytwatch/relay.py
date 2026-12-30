@@ -12,6 +12,7 @@ import os
 import plistlib
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -48,21 +49,24 @@ def is_allowed_host(host: str) -> bool:
 
 
 def validate_bind_host(host: str) -> str:
-    """Validate and normalize the bind address, refusing public wildcard addresses."""
+    """Return the private IP address to listen on, refusing public and all-interface addresses."""
     cleaned = host.strip()
     if not cleaned:
         raise WatchError("Bind address cannot be empty. Pass --host with a Tailscale or local IP address.")
     bare = cleaned[1:-1] if cleaned.startswith("[") and cleaned.endswith("]") else cleaned
     try:
-        ip = ipaddress.ip_address(bare)
-    except ValueError:
-        return cleaned
-    if ip.is_unspecified:
-        raise WatchError(
-            f"Refusing to bind to {cleaned}: the relay must never be reachable from the public internet. "
-            "Pass --host with a Tailscale or local IP address."
-        )
-    return bare
+        # Resolve as the system would: "0" and "0x0" also mean every interface.
+        found = [ipaddress.ip_address(x[4][0]) for x in socket.getaddrinfo(bare, None, type=socket.SOCK_STREAM)]
+    except (OSError, UnicodeError, ValueError):
+        raise WatchError(f"Cannot use {cleaned} as an address. Pass --host with a Tailscale or local IP address.") from None
+    for ip in found:
+        real = getattr(ip, "ipv4_mapped", None) or ip
+        if real.is_unspecified or real.is_multicast or real.is_global:
+            raise WatchError(
+                f"Refusing to bind to {cleaned}: the relay must never be reachable from the public internet. "
+                "Pass --host with a Tailscale or local IP address."
+            )
+    return str(found[0])
 
 
 def tailscale_ip() -> str | None:

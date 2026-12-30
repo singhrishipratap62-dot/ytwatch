@@ -161,6 +161,17 @@ def test_doctor_fails_when_youtube_media_blocked(monkeypatch, tmp_path):
     assert "[fail] YouTube media:" in out
 
 
+def test_doctor_waits_until_youtube_allows_the_media_link(monkeypatch, tmp_path):
+    fmt = {"url": "https://rr1.googlevideo.com/videoplayback", "protocol": "https", "available_at": 1004}
+    _patch_all_ok(monkeypatch, tmp_path, ydl=_FakeYDL(raw={"requested_formats": [fmt]}))
+    waits = []
+    monkeypatch.setattr(doctor.time, "time", lambda: 1000)
+    monkeypatch.setattr(doctor.time, "sleep", waits.append)
+    line, ok = doctor._check_youtube_media("aircAruvnKk")
+    assert ok, line
+    assert waits == [4]
+
+
 def test_doctor_fails_when_youtube_media_empty(monkeypatch, tmp_path):
     fake_ydl = _FakeYDL(media_bytes=b"")
     _patch_all_ok(monkeypatch, tmp_path, ydl=fake_ydl)

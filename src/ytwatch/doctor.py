@@ -7,6 +7,7 @@ import shutil
 import socket
 import sys
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -17,6 +18,7 @@ from .youtube import WatchError
 
 DEFAULT_VIDEO_ID = "aircAruvnKk"
 MEDIA_PROBE_BYTES = 262_144  # 256 KB
+MAX_MEDIA_WAIT = 30  # seconds
 
 
 def _one_line(text: str) -> str:
@@ -187,23 +189,13 @@ def _check_relay() -> tuple[str, bool]:
         ), False
 
 
-def _pick_media_url(raw: dict | None) -> str | None:
+def _pick_media(raw: dict | None) -> dict | None:
+    """Return a format whose URL can be fetched directly, preferring plain HTTP ones."""
     if not raw:
         return None
-    if isinstance(raw.get("url"), str) and raw["url"].startswith(("http://", "https://")):
-        return raw["url"]
-    for group_key in ("requested_formats", "formats"):
-        entries = raw.get(group_key) or []
-        for fmt in entries:
-            url = fmt.get("url")
-            proto = fmt.get("protocol", "")
-            if isinstance(url, str) and url.startswith(("http://", "https://")) and proto in ("https", "http", ""):
-                return url
-        for fmt in entries:
-            url = fmt.get("url")
-            if isinstance(url, str) and url.startswith(("http://", "https://")):
-                return url
-    return None
+    formats = [raw, *(raw.get("requested_formats") or []), *(raw.get("formats") or [])]
+    direct = [f for f in formats if str(f.get("url") or "").startswith(("http://", "https://"))]
+    return next((f for f in direct if f.get("protocol", "") in ("https", "http", "")), direct[0] if direct else None)
 
 
 def _youtube_fix_hint(message: str) -> str:
@@ -230,16 +222,18 @@ def _check_youtube_media(vid: str) -> tuple[str, bool]:
     try:
         with youtube._ydl(skip_download=True) as ydl:
             raw = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
-            media_url = _pick_media_url(raw)
-            if not media_url:
+            media = _pick_media(raw)
+            if not media:
                 return _format_line(
                     "fail",
                     "YouTube media",
                     "no downloadable media format URL returned",
                     "Update yt-dlp or check if YouTube is blocking media access.",
                 ), False
+            # YouTube answers 403 until a few seconds after it hands out the link.
+            time.sleep(min(MAX_MEDIA_WAIT, max(0, (media.get("available_at") or 0) - time.time())))
             req = yt_dlp.networking.Request(
-                media_url,
+                media["url"],
                 headers={"Range": f"bytes=0-{MEDIA_PROBE_BYTES - 1}"},
             )
             with ydl.urlopen(req) as resp:

@@ -117,7 +117,7 @@ The relay accepts HTTP `CONNECT` on port 443 only, requires a password, and only
 uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch relay
 ```
 
-- If [Tailscale](https://tailscale.com/) is running, `ytwatch relay` binds to your Tailscale IP automatically. Otherwise pass `--host <TAILSCALE_OR_LOCAL_IP>` (it refuses `0.0.0.0` and `::` so it can never be exposed to the public internet).
+- If [Tailscale](https://tailscale.com/) is running, `ytwatch relay` binds to your Tailscale IP automatically. Otherwise pass `--host <TAILSCALE_OR_LOCAL_IP>` (it refuses public addresses and `0.0.0.0`). Do not forward its port on your router.
 - On first run, it generates a random password (stored readable only by your user) and prints the exact `YTWATCH_PROXY=...` line to copy.
 - To run it automatically at login (launchd on macOS, user systemd service on Linux):
   ```bash

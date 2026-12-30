@@ -50,6 +50,7 @@ How `watch_video` runs: `server.watch_video` → `watch.watch` → `watch.looked
 - YouTube blocks many data-centre addresses. An Oracle Cloud server was refused on every video, and worked once its YouTube traffic went through a home computer.
 - yt-dlp ignores `ffmpeg_location` when it cuts clips and looks only in `PATH`. A Mac with ffmpeg installed hides this; test clips on a machine without it.
 - A media link answers 403 until its `available_at` time, a few seconds after YouTube hands it out.
+- Windows needs `encoding="utf-8"` on every text file and subprocess, has no `fcntl`, and refuses symlinks. The Windows job in CI is the only place this is tested.
 
 ## Changing a tool
 

@@ -8,7 +8,7 @@ It picks the frames where the picture changes, packs them into timestamped sheet
 
 ## Setup
 
-You only need [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh` or `brew install uv` on macOS). `ffmpeg` and `deno` are bundled automatically (system copies are used if present). `whisper` is optional for videos without captions, and `tesseract-ocr` is optional on Linux for on-screen text.
+Works on macOS, Linux, and Windows. You only need [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh` or `brew install uv` on macOS; on Windows, `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`). `ffmpeg` and `deno` are bundled automatically (system copies are used if present). `whisper` is optional for videos without captions, and `tesseract-ocr` is optional on Linux for on-screen text.
 
 Every MCP client runs the same command:
 
@@ -48,7 +48,7 @@ Add to your `claude_desktop_config.json`:
 }
 ```
 
-Restart Claude Desktop after saving.
+Restart Claude Desktop after saving. If it says it cannot find `uvx`, use the full path as `command`: run `which uvx` on macOS or Linux, or `where.exe uvx` on Windows. In the settings file, write Windows paths with double backslashes, like `C:\\Users\\you\\.local\\bin\\uvx.exe`.
 
 ### Claude Code
 
@@ -119,7 +119,7 @@ uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch relay
 
 - If [Tailscale](https://tailscale.com/) is running, `ytwatch relay` binds to your Tailscale IP automatically. Otherwise pass `--host <TAILSCALE_OR_LOCAL_IP>` (it refuses public addresses and `0.0.0.0`). Do not forward its port on your router.
 - On first run, it generates a random password (stored readable only by your user) and prints the exact `YTWATCH_PROXY=...` line to copy.
-- To run it automatically at login (launchd on macOS, user systemd service on Linux):
+- To run it automatically at login (launchd on macOS, user systemd service on Linux; not available on Windows, where you start `ytwatch relay` yourself):
   ```bash
   uv tool install git+https://github.com/singhrishipratap62-dot/ytwatch
   ytwatch relay --install

@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import threading
 import time
 
@@ -106,3 +108,28 @@ def test_blocked_lookup_says_why_and_is_not_reused(monkeypatch):
     with pytest.raises(WatchError, match="relay"):
         watch._check_watchable(blocked)
     watch._check_watchable(watch.info("aircAruvnKk"))
+
+
+def test_another_program_waits_for_the_lock(tmp_path):
+    held = tmp_path / ".lock"
+    code = ("import sys; from ytwatch import watch; f = open(sys.argv[1], 'w'); watch._lock(f); "
+            "print('locked', flush=True); sys.stdin.readline()")
+    other = subprocess.Popen([sys.executable, "-c", code, str(held)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    assert other.stdout.readline().strip() == "locked"
+    got = threading.Event()
+
+    def wait_for_it():
+        with open(held, "w") as mine:
+            watch._lock(mine)
+            got.set()
+
+    threading.Thread(target=wait_for_it, daemon=True).start()
+    assert not got.wait(0.5)
+    other.communicate("\n", timeout=20)
+    assert got.wait(20)
+
+
+def test_saved_text_survives_any_language(tmp_path):
+    watch._save(tmp_path / "x.json", {"t": "हिंदी 🎬"})
+    assert (tmp_path / "x.json").read_bytes().decode("utf-8")
+    assert watch._load(tmp_path / "x.json") == {"t": "हिंदी 🎬"}

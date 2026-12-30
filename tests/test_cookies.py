@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 from ytwatch.youtube import WatchError, _explain, _ydl, cookies_file
@@ -24,6 +26,7 @@ def test_cookies_file_expands_user_home(monkeypatch, tmp_path):
     assert ydl.params["cookiefile"] == str(cookies)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such file permissions")
 @pytest.mark.parametrize("mode", [0o644, 0o640, 0o604])
 def test_refuses_cookies_file_readable_by_others(monkeypatch, tmp_path, mode):
     cookies = tmp_path / "cookies.txt"

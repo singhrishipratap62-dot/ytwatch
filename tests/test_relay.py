@@ -95,8 +95,9 @@ def test_password_file_permissions_and_reuse(tmp_path, monkeypatch):
     first = relay.load_or_create_password()
     assert len(first) >= 24
     assert pw_file.exists()
-    assert stat.S_IMODE(pw_file.stat().st_mode) == 0o600
-    assert stat.S_IMODE(pw_file.parent.stat().st_mode) == 0o700
+    if os.name != "nt":  # on Windows the home folder itself is private to the user
+        assert stat.S_IMODE(pw_file.stat().st_mode) == 0o600
+        assert stat.S_IMODE(pw_file.parent.stat().st_mode) == 0o700
 
     second = relay.load_or_create_password()
     assert second == first

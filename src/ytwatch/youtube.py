@@ -296,13 +296,13 @@ def whisper_transcript(audio: Path, language: str | None, model: str) -> list[di
         command += ["--language", language.split("-")[0]]
     result = audio.with_suffix(".json")
     for device in ["mps", "cpu"] if sys.platform == "darwin" else ["cpu"]:  # the Mac's GPU is several times faster
-        done = subprocess.run([*command, "--device", device], capture_output=True, text=True,
-                              stdin=subprocess.DEVNULL)
+        done = subprocess.run([*command, "--device", device], capture_output=True, encoding="utf-8",
+                              errors="replace", stdin=subprocess.DEVNULL, env={**os.environ, "PYTHONUTF8": "1"})
         if done.returncode == 0 and result.exists():
             break
     if done.returncode or not result.exists():
         raise WatchError("Whisper failed: " + done.stderr.strip()[-300:])
-    segments = json.loads(result.read_text())["segments"]
+    segments = json.loads(result.read_text(encoding="utf-8"))["segments"]
     result.unlink()
     # Whisper invents words over silence and music; drop what it doubts itself.
     return [{"start": s["start"], "end": s["end"], "text": s["text"].strip()} for s in segments

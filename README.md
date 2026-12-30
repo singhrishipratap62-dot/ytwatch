@@ -73,7 +73,7 @@ Open `…` at the top of the agent side panel → **MCP Servers** → **Manage M
 
 ### OpenBot
 
-Add a custom stdio MCP server in OpenBot (**MCP servers → Connect a custom MCP**):
+In OpenBot, open **Marketplace → Apps** and add a custom MCP server of type stdio. If OpenBot runs on a server, install ytwatch for the account OpenBot runs as (usually `openbot`), since it may not be able to open your own home folder:
 - **Name:** `youtube-watch`
 - **Command:** `uvx`
 - **Arguments:** `--from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch-mcp`

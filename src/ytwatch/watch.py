@@ -98,7 +98,8 @@ def info(url: str) -> dict:
     vid = youtube.video_id(url)
     path = folder(vid) / "info.json"
     saved = _load(path)
-    if saved and time.time() - saved["fetched_at"] < STATS_AGE:
+    # A blocked lookup is not reused, so setting up the relay takes effect at once.
+    if saved and not saved.get("problem") and time.time() - saved["fetched_at"] < STATS_AGE:
         return saved
     fresh = youtube.fetch_info(vid)
     _save(path, fresh)
@@ -109,7 +110,7 @@ def _check_watchable(details: dict) -> None:
     if details["live_status"] in ("is_live", "is_upcoming"):
         raise WatchError("This is a live or upcoming stream. It can be watched once it has ended.")
     if not details["duration"]:
-        raise WatchError("YouTube gives no length for this video, so it cannot be watched.")
+        raise WatchError(details.get("problem") or "YouTube gives no length for this video, so it cannot be watched.")
 
 
 def _transcript(details: dict, language: str | None, say) -> dict:

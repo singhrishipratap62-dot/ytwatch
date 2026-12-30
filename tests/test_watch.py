@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from ytwatch import watch
+from ytwatch import watch, youtube
 from ytwatch.youtube import WatchError
 
 VID = "aircAruvnKk"
@@ -89,3 +89,20 @@ def test_cache_limit_removes_old_videos_only(cache, monkeypatch):
     watch._make_room("keep")
     assert not (cache / "old/video.mp4").exists()
     assert (cache / "old/report-standard.md").exists() and (cache / "keep/video.mp4").exists()
+
+
+def test_blocked_lookup_says_why_and_is_not_reused(monkeypatch):
+    bot = youtube._why_unplayable([
+        "[youtube] No title found in player responses; falling back to title from initial data.",
+        "[youtube] Sign in to confirm you\u2019re not a bot. Use --cookies",
+        "No video formats found!"])
+    assert "Set up the relay" in bot
+    assert youtube._why_unplayable(["[youtube] This video is unavailable"]) == "This video is unavailable"
+    assert youtube._why_unplayable([]) is None
+
+    answers = [details(duration=None, problem=bot), details(problem=None)]
+    monkeypatch.setattr(youtube, "fetch_info", lambda vid: answers.pop(0))
+    blocked = watch.info("aircAruvnKk")
+    with pytest.raises(WatchError, match="relay"):
+        watch._check_watchable(blocked)
+    watch._check_watchable(watch.info("aircAruvnKk"))

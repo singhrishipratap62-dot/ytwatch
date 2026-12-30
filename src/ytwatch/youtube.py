@@ -161,11 +161,20 @@ def _explain(error: Exception) -> WatchError:
     return WatchError(text[:500])
 
 
+def _why_unplayable(warnings: list[str]) -> str | None:
+    """YouTube's own reason for giving no video. yt-dlp only warns about it when stats are still wanted."""
+    reasons = [w.removeprefix("[youtube] ") for w in warnings
+               if w.startswith("[youtube] ") and "falling back" not in w]
+    reason = next((w for w in reasons if "not a bot" in w.lower()), reasons[0] if reasons else None)
+    return str(_explain(Exception(reason))) if reason else None
+
+
 def fetch_info(vid: str) -> dict:
     """Stats, description, chapters and caption tracks. Downloads no video."""
     try:
         with _ydl(skip_download=True, ignore_no_formats_error=True) as ydl:
             raw = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
+            warnings = ydl.params["logger"].warnings
     except yt_dlp.utils.DownloadError as error:
         raise _explain(error) from error
     keep = ["title", "channel", "channel_url", "channel_follower_count", "channel_is_verified", "view_count",
@@ -178,6 +187,7 @@ def fetch_info(vid: str) -> dict:
     info["links"] = description_links(info["description"] or "")
     info["fetched_at"] = time.time()
     info["tracks"] = _tracks(raw)
+    info["problem"] = None if info["duration"] else _why_unplayable(warnings)
     return info
 
 

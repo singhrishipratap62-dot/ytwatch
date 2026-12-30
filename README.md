@@ -8,7 +8,7 @@ It picks the frames where the picture changes, packs them into timestamped sheet
 
 ## Setup
 
-Works on macOS, Linux, and Windows. You only need [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh` or `brew install uv` on macOS; on Windows, `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`). `ffmpeg` and `deno` are bundled automatically (system copies are used if present). `whisper` is optional for videos without captions, and `tesseract-ocr` is optional on Linux for on-screen text.
+Works on macOS and Linux. Windows support is new and not yet confirmed on a real Windows computer. You only need [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh` or `brew install uv` on macOS; on Windows, `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`). `ffmpeg` and `deno` are bundled automatically (system copies are used if present). `whisper` is optional for videos without captions, and `tesseract-ocr` is optional on Linux for on-screen text.
 
 Every MCP client runs the same command:
 

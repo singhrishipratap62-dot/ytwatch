@@ -92,3 +92,9 @@ def test_explain_relay_unreachable_when_proxy_set(monkeypatch, err):
     explained = _explain(err)
     assert str(explained) == "Your home computer's relay is not answering. It may be asleep or off."
     assert "pw1234" not in str(explained)
+
+
+def test_bot_refusal_through_the_relay_does_not_say_to_set_up_the_relay(monkeypatch):
+    monkeypatch.setenv("YTWATCH_PROXY", "http://ytwatch:secret-pw@100.64.0.1:8899")
+    text = str(_explain(Exception("ERROR: [youtube] Sign in to confirm you're not a bot.")))
+    assert "even through the relay" in text and "Set up" not in text

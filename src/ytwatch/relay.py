@@ -378,7 +378,8 @@ class RelayServer:
             _done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in pending:
                 task.cancel()
-            await asyncio.gather(*pending, return_exceptions=True)
+            # Collect both: a client hanging up mid-download is normal and should not fill the log.
+            await asyncio.gather(*tasks, return_exceptions=True)
         finally:
             for task in tasks:
                 if not task.done():

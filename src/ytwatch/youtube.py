@@ -128,6 +128,11 @@ class _Quiet:
 
 
 def _ydl(**options) -> yt_dlp.YoutubeDL:
+    ffmpeg = tools.ffmpeg()
+    # yt-dlp ignores ffmpeg_location when it cuts clips, and looks only in PATH.
+    folders = os.environ.get("PATH", "").split(os.pathsep)
+    if os.path.dirname(ffmpeg) not in folders:
+        os.environ["PATH"] = os.pathsep.join([*filter(None, folders), os.path.dirname(ffmpeg)])
     opts = {
         "quiet": True,
         "noprogress": True,
@@ -136,7 +141,7 @@ def _ydl(**options) -> yt_dlp.YoutubeDL:
         "retries": 5,
         "concurrent_fragment_downloads": 4,
         "color": "never",
-        "ffmpeg_location": tools.ffmpeg(),
+        "ffmpeg_location": ffmpeg,
         "js_runtimes": {"deno": {"path": tools.deno()}},
     }
     if proxy := proxy_url():
@@ -154,6 +159,9 @@ def _explain(error: Exception) -> WatchError:
         isinstance(error, ConnectionError) or any(marker in lower for marker in _PROXY_UNREACHABLE)
     ):
         return WatchError("Your home computer's relay is not answering. It may be asleep or off.")
+    if "not a bot" in lower and os.environ.get("YTWATCH_PROXY", "").strip():
+        return WatchError("YouTube refused this request even through the relay. Try again in a minute; "
+                          "if it keeps happening, wait 30-60 minutes.")
     if "not a bot" in lower:
         return WatchError("YouTube is blocking this computer's internet address. Set up the relay: see 'Servers' in the README.")
     if "429" in text:

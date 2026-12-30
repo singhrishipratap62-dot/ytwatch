@@ -48,6 +48,8 @@ How `watch_video` runs: `server.watch_video` → `watch.watch` → `watch.looked
 - YouTube's `language` field can be wrong. Prefer the caption track ending in `-orig` when languages disagree.
 - `yt-dlp` needs `deno` and the `yt-dlp-ejs` package to solve YouTube's challenges. If downloads fail, update `yt-dlp` first.
 - YouTube blocks many data-centre addresses. An Oracle Cloud server was refused on every video, and worked once its YouTube traffic went through a home computer.
+- yt-dlp ignores `ffmpeg_location` when it cuts clips and looks only in `PATH`. A Mac with ffmpeg installed hides this; test clips on a machine without it.
+- A media link answers 403 until its `available_at` time, a few seconds after YouTube hands it out.
 
 ## Changing a tool
 

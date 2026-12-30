@@ -73,3 +73,15 @@ def test_ydl_passes_ffmpeg_location_and_js_runtimes(tmp_path, monkeypatch):
     ydl = youtube._ydl()
     assert ydl.params["ffmpeg_location"] == tools.ffmpeg()
     assert ydl.params["js_runtimes"] == {"deno": {"path": tools.deno()}}
+
+
+def test_yt_dlp_can_cut_clips_with_only_the_bundled_ffmpeg(tmp_path, monkeypatch):
+    from yt_dlp.downloader.external import FFmpegFD
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setenv("YTWATCH_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(FFmpegPostProcessor, "_version_cache", {None: None})
+    monkeypatch.setattr(FFmpegPostProcessor, "_features_cache", {})
+    youtube._ydl()
+    assert FFmpegFD.available()

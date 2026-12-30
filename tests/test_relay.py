@@ -67,7 +67,8 @@ def test_disallowed_hosts(host):
     assert not relay.is_allowed_host(host)
 
 
-@pytest.mark.parametrize("bad_host", ["0.0.0.0", "::", "[::]", "::0", "0:0:0:0:0:0:0:0", "", "   "])
+@pytest.mark.parametrize("bad_host", ["0.0.0.0", "::", "[::]", "::0", "0:0:0:0:0:0:0:0", "", "   ",
+                                      "0", "0x0", "::ffff:0.0.0.0", "8.8.8.8", "2606:4700::1111"])
 def test_refuses_public_or_empty_bind(bad_host):
     with pytest.raises(WatchError):
         relay.validate_bind_host(bad_host)
@@ -94,8 +95,9 @@ def test_password_file_permissions_and_reuse(tmp_path, monkeypatch):
     first = relay.load_or_create_password()
     assert len(first) >= 24
     assert pw_file.exists()
-    assert stat.S_IMODE(pw_file.stat().st_mode) == 0o600
-    assert stat.S_IMODE(pw_file.parent.stat().st_mode) == 0o700
+    if os.name != "nt":  # on Windows the home folder itself is private to the user
+        assert stat.S_IMODE(pw_file.stat().st_mode) == 0o600
+        assert stat.S_IMODE(pw_file.parent.stat().st_mode) == 0o700
 
     second = relay.load_or_create_password()
     assert second == first
@@ -288,3 +290,10 @@ def test_run_relay_install_formats_ipv6_proxy_url(tmp_path, monkeypatch):
     assert out_v4 is not None
     assert "YTWATCH_PROXY=http://ytwatch:test-pw-123@100.64.0.5:8899" in out_v4
 
+
+
+def test_login_service_fallback_command_really_starts_the_cli(monkeypatch):
+    monkeypatch.setattr(relay.shutil, "which", lambda name: None)
+    argv = relay._command_argv("127.0.0.1", 8899)
+    done = subprocess.run([*argv[:argv.index("relay") + 1], "--help"], capture_output=True, text=True)
+    assert "--install" in done.stdout

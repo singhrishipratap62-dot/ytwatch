@@ -32,7 +32,8 @@ def _apple(path: Path) -> list[str]:
 
 
 def _tesseract(path: Path) -> list[str]:
-    done = subprocess.run(["tesseract", str(path), "-", "--psm", "11"], capture_output=True, text=True)
+    done = subprocess.run(["tesseract", str(path), "-", "--psm", "11"], capture_output=True,
+                          encoding="utf-8", errors="replace")
     return [line.strip() for line in done.stdout.splitlines() if len(line.strip()) > 2]
 
 

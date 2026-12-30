@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import threading
@@ -13,6 +12,11 @@ from pathlib import Path
 from . import frames, ocr, youtube
 from .frames import clock
 from .youtube import WatchError
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 CACHE = Path(os.environ.get("YTWATCH_CACHE", "~/.cache/ytwatch")).expanduser()
 CACHE_GB = float(os.environ.get("YTWATCH_CACHE_GB", "5"))
@@ -32,18 +36,32 @@ def folder(vid: str) -> Path:
 
 def _save(path: Path, data) -> None:
     temporary = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    temporary.write_text(data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, indent=1))
+    temporary.write_text(data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, indent=1),
+                         encoding="utf-8")
     temporary.replace(path)
 
 
 def _load(path: Path):
-    return json.loads(path.read_text()) if path.exists() else None
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
 # ---------- jobs ----------
 
 class StillWorking(Exception):
     pass
+
+
+def _lock(file) -> None:
+    """Wait until no other program holds this file. Closing it lets the next one in."""
+    if os.name != "nt":
+        fcntl.flock(file, fcntl.LOCK_EX)
+        return
+    while True:
+        try:
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+            return
+        except OSError:  # held by another agent
+            time.sleep(0.2)
 
 
 _jobs: dict[tuple, dict] = {}
@@ -61,7 +79,7 @@ def _job(vid: str, name: str, work):
             def run():
                 try:
                     with open(folder(vid) / ".lock", "w") as lock:  # other agents may want the same video
-                        fcntl.flock(lock, fcntl.LOCK_EX)
+                        _lock(lock)
                         job["result"] = work(lambda stage: job.update(stage=stage))
                 except WatchError as error:
                     job["error"] = error
@@ -98,7 +116,8 @@ def info(url: str) -> dict:
     vid = youtube.video_id(url)
     path = folder(vid) / "info.json"
     saved = _load(path)
-    if saved and time.time() - saved["fetched_at"] < STATS_AGE:
+    # A blocked lookup is not reused, so setting up the relay takes effect at once.
+    if saved and not saved.get("problem") and time.time() - saved["fetched_at"] < STATS_AGE:
         return saved
     fresh = youtube.fetch_info(vid)
     _save(path, fresh)
@@ -109,7 +128,7 @@ def _check_watchable(details: dict) -> None:
     if details["live_status"] in ("is_live", "is_upcoming"):
         raise WatchError("This is a live or upcoming stream. It can be watched once it has ended.")
     if not details["duration"]:
-        raise WatchError("YouTube gives no length for this video, so it cannot be watched.")
+        raise WatchError(details.get("problem") or "YouTube gives no length for this video, so it cannot be watched.")
 
 
 def _transcript(details: dict, language: str | None, say) -> dict:
@@ -367,7 +386,7 @@ def report(url: str, detail: str = "standard") -> tuple[str, Path]:
     out = [UNTRUSTED, "", describe_info(details), "", "## What the video shows (notes by an agent that looked)"]
     for n in range(1, part_count(seen) + 1):
         note = home / f"notes-{detail}-{n:02d}.md"
-        out += [f"### Part {n}", note.read_text() if note.exists() else "No agent has described this part yet.", ""]
+        out += [f"### Part {n}", note.read_text(encoding="utf-8") if note.exists() else "No agent has described this part yet.", ""]
     out += ["## Timeline", source, f"Screen text: read by {seen['ocr']}, can contain mistakes.", "",
             timeline(details, seen, lines, None, None)]
     path = home / f"report-{detail}.md"

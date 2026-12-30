@@ -8,7 +8,7 @@ It picks the frames where the picture changes, packs them into timestamped sheet
 
 ## Setup
 
-You only need [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh` or `brew install uv` on macOS). `ffmpeg` and `deno` are bundled automatically (system copies are used if present). `whisper` is optional for videos without captions, and `tesseract-ocr` is optional on Linux for on-screen text.
+Works on macOS, Linux, and Windows. You only need [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh` or `brew install uv` on macOS; on Windows, `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`). `ffmpeg` and `deno` are bundled automatically (system copies are used if present). `whisper` is optional for videos without captions, and `tesseract-ocr` is optional on Linux for on-screen text.
 
 Every MCP client runs the same command:
 
@@ -48,7 +48,7 @@ Add to your `claude_desktop_config.json`:
 }
 ```
 
-Restart Claude Desktop after saving.
+Restart Claude Desktop after saving. If it says it cannot find `uvx`, use the full path as `command`: run `which uvx` on macOS or Linux, or `where.exe uvx` on Windows. In the settings file, write Windows paths with double backslashes, like `C:\\Users\\you\\.local\\bin\\uvx.exe`.
 
 ### Claude Code
 
@@ -73,7 +73,7 @@ Open `…` at the top of the agent side panel → **MCP Servers** → **Manage M
 
 ### OpenBot
 
-Add a custom stdio MCP server in OpenBot (**MCP servers → Connect a custom MCP**):
+In OpenBot, open **Marketplace → Apps** and add a custom MCP server of type stdio. If OpenBot runs on a server, install ytwatch for the account OpenBot runs as (usually `openbot`), since it may not be able to open your own home folder:
 - **Name:** `youtube-watch`
 - **Command:** `uvx`
 - **Arguments:** `--from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch-mcp`
@@ -117,12 +117,14 @@ The relay accepts HTTP `CONNECT` on port 443 only, requires a password, and only
 uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch relay
 ```
 
-- If [Tailscale](https://tailscale.com/) is running, `ytwatch relay` binds to your Tailscale IP automatically. Otherwise pass `--host <TAILSCALE_OR_LOCAL_IP>` (it refuses `0.0.0.0` and `::` so it can never be exposed to the public internet).
+- If [Tailscale](https://tailscale.com/) is running, `ytwatch relay` binds to your Tailscale IP automatically. Otherwise pass `--host <TAILSCALE_OR_LOCAL_IP>` (it refuses public addresses and `0.0.0.0`). Do not forward its port on your router.
 - On first run, it generates a random password (stored readable only by your user) and prints the exact `YTWATCH_PROXY=...` line to copy.
-- To run it automatically at login (launchd on macOS, user systemd service on Linux):
+- To run it automatically at login (launchd on macOS, user systemd service on Linux; not available on Windows, where you start `ytwatch relay` yourself):
   ```bash
-  uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch relay --install
+  uv tool install git+https://github.com/singhrishipratap62-dot/ytwatch
+  ytwatch relay --install
   ```
+  Install it with `uv tool install` first: `uvx` runs from a temporary folder that the login service would lose.
   Use `--uninstall` to remove the login service.
 - **Your home computer must be awake** for the server to reach YouTube through the relay.
 
@@ -133,6 +135,8 @@ Set `YTWATCH_PROXY` in your server's MCP config `env` block (or shell environmen
 ```text
 YTWATCH_PROXY=http://ytwatch:<PASSWORD>@<TAILSCALE_OR_LOCAL_IP>:8899
 ```
+
+YouTube may still refuse some requests from a server as "not a bot". `ytwatch` tries again twice; if it still fails, wait a minute and repeat the request.
 
 Only `http://` proxies are supported (clips use `ffmpeg`, which does not support SOCKS).
 

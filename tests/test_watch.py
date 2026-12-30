@@ -1,9 +1,11 @@
+import subprocess
+import sys
 import threading
 import time
 
 import pytest
 
-from ytwatch import watch
+from ytwatch import watch, youtube
 from ytwatch.youtube import WatchError
 
 VID = "aircAruvnKk"
@@ -89,3 +91,45 @@ def test_cache_limit_removes_old_videos_only(cache, monkeypatch):
     watch._make_room("keep")
     assert not (cache / "old/video.mp4").exists()
     assert (cache / "old/report-standard.md").exists() and (cache / "keep/video.mp4").exists()
+
+
+def test_blocked_lookup_says_why_and_is_not_reused(monkeypatch):
+    bot = youtube._why_unplayable([
+        "[youtube] No title found in player responses; falling back to title from initial data.",
+        "[youtube] Sign in to confirm you\u2019re not a bot. Use --cookies",
+        "No video formats found!"])
+    assert "Set up the relay" in bot
+    assert youtube._why_unplayable(["[youtube] This video is unavailable"]) == "This video is unavailable"
+    assert youtube._why_unplayable([]) is None
+
+    answers = [details(duration=None, problem=bot), details(problem=None)]
+    monkeypatch.setattr(youtube, "fetch_info", lambda vid: answers.pop(0))
+    blocked = watch.info("aircAruvnKk")
+    with pytest.raises(WatchError, match="relay"):
+        watch._check_watchable(blocked)
+    watch._check_watchable(watch.info("aircAruvnKk"))
+
+
+def test_another_program_waits_for_the_lock(tmp_path):
+    held = tmp_path / ".lock"
+    code = ("import sys; from ytwatch import watch; f = open(sys.argv[1], 'w'); watch._lock(f); "
+            "print('locked', flush=True); sys.stdin.readline()")
+    other = subprocess.Popen([sys.executable, "-c", code, str(held)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    assert other.stdout.readline().strip() == "locked"
+    got = threading.Event()
+
+    def wait_for_it():
+        with open(held, "w") as mine:
+            watch._lock(mine)
+            got.set()
+
+    threading.Thread(target=wait_for_it, daemon=True).start()
+    assert not got.wait(0.5)
+    other.communicate("\n", timeout=20)
+    assert got.wait(20)
+
+
+def test_saved_text_survives_any_language(tmp_path):
+    watch._save(tmp_path / "x.json", {"t": "हिंदी 🎬"})
+    assert (tmp_path / "x.json").read_bytes().decode("utf-8")
+    assert watch._load(tmp_path / "x.json") == {"t": "हिंदी 🎬"}

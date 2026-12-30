@@ -1,5 +1,6 @@
 import asyncio
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -19,7 +20,7 @@ def isolated_env(tmp_path, monkeypatch):
     cache_dir = tmp_path / "cache"
     dl_dir = tmp_path / "downloads"
     monkeypatch.setattr(watch, "CACHE", cache_dir)
-    monkeypatch.setattr(watch, "PATIENCE", 5.0)
+    monkeypatch.setattr(watch, "PATIENCE", 60.0)
     monkeypatch.setenv("YTWATCH_DOWNLOADS", str(dl_dir))
     monkeypatch.delenv("YTWATCH_RATE_LIMIT", raising=False)
     return tmp_path
@@ -257,3 +258,30 @@ def test_server_download_video_returns_image_and_resource_link(tmp_path, monkeyp
     assert isinstance(mcp_res[0], TextContent)
     assert isinstance(mcp_res[1], ImageContent)
     assert isinstance(mcp_res[2], ResourceLink)
+
+
+def test_asking_again_while_previews_are_made_does_not_make_them_twice(tmp_path, monkeypatch):
+    src = _make_video(tmp_path / "src.mp4", 320, 180, 2.0)
+    monkeypatch.setattr(watch, "info", lambda url: _make_details(2.0, 320, 180))
+    _mock_ydl_with_file(monkeypatch, src, 320, 180)
+    started, finish, calls = threading.Event(), threading.Event(), []
+    real = frames.preview_clip
+
+    def slow_clip(*args, **kwargs):
+        calls.append(1)
+        started.set()
+        assert finish.wait(30)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(frames, "preview_clip", slow_clip)
+    monkeypatch.setattr(watch, "PATIENCE", 0.05)
+    with pytest.raises(watch.StillWorking):
+        save.download(VID, quality="360p")
+    assert started.wait(30)
+    with pytest.raises(watch.StillWorking):  # the video is saved, but its previews are not ready
+        save.download(VID, quality="360p")
+    finish.set()
+    monkeypatch.setattr(watch, "PATIENCE", 60.0)
+    result = save.download(VID, quality="360p")
+    assert Path(result["preview_clip"]).is_file()
+    assert calls == [1]

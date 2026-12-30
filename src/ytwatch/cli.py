@@ -112,6 +112,9 @@ def _run_download(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):  # Windows would otherwise stop at the first Hindi letter or emoji
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(prog="ytwatch", description="Watch YouTube videos as text and frame images.")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("info", "transcript", "watch", "look", "report"):
@@ -185,3 +188,7 @@ def main() -> None:
             time.sleep(1)
         except WatchError as error:
             sys.exit(f"Error: {error}")
+
+
+if __name__ == "__main__":  # the relay login service starts it this way
+    main()

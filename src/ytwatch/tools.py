@@ -40,7 +40,16 @@ def _ffmpeg_link(bundled: str) -> str:
         return str(link)
     except OSError:
         tmp.unlink(missing_ok=True)
-        return bundled
+    # Windows refuses links to most users, and yt-dlp needs a file really named ffmpeg.
+    if link.is_file() and link.stat().st_size == os.path.getsize(bundled):
+        return str(link)
+    try:
+        shutil.copy2(bundled, tmp)
+        tmp.replace(link)
+        return str(link)
+    except OSError as error:
+        tmp.unlink(missing_ok=True)
+        raise WatchError(f"Could not prepare ffmpeg in {link.parent}: {error.strerror or error}") from error
 
 
 def ffmpeg() -> str:

@@ -9,7 +9,6 @@ import time
 import uuid
 from pathlib import Path
 
-import yt_dlp
 from yt_dlp.utils import download_range_func
 
 from . import frames, watch, youtube
@@ -293,40 +292,41 @@ def download(url: str, quality: str = "1080p", start: str = "", end: str = "") -
     dl_dir = downloads_dir()
     _cleanup_old_tmp(dl_dir / TMP_DIR_NAME)
 
-    for ext in _expected_exts(quality):
-        existing = dl_dir / build_filename(details["title"], vid, quality, ext, clip_tag)
-        if existing.is_file() and existing.stat().st_size > 0:
-            notes = ["File already exists; skipped download."]
-            preview_image, preview_clip, probed = _ensure_previews(
-                existing, vid, quality, clip_tag, clip_duration, notes
-            )
-            if not probed and quality != "audio":
-                try:
-                    probed = frames.probe_media(existing)
-                except OSError:
-                    probed = {}
-            return {
-                "id": vid,
-                "title": details["title"],
-                "path": str(existing),
-                "size": existing.stat().st_size,
-                "duration": probed.get("duration") or clip_duration,
-                "quality": quality,
-                "start": start_sec if is_clip else None,
-                "end": end_sec if is_clip else None,
-                "width": probed.get("width") or details.get("width"),
-                "height": probed.get("height") or details.get("height"),
-                "vcodec": probed.get("vcodec"),
-                "acodec": probed.get("acodec"),
-                "preview_image": preview_image,
-                "preview_clip": preview_clip,
-                "notes": notes,
-                "already_existed": True,
-            }
-
     job_key = f"download {quality} {clip_tag or 'full'}"
 
     def work(say):
+        # Inside the job, so a repeat call never makes the same previews at the same time.
+        for ext in _expected_exts(quality):
+            existing = dl_dir / build_filename(details["title"], vid, quality, ext, clip_tag)
+            if existing.is_file() and existing.stat().st_size > 0:
+                notes = ["File already exists; skipped download."]
+                preview_image, preview_clip, probed = _ensure_previews(
+                    existing, vid, quality, clip_tag, clip_duration, notes, say=say
+                )
+                if not probed and quality != "audio":
+                    try:
+                        probed = frames.probe_media(existing)
+                    except OSError:
+                        probed = {}
+                return {
+                    "id": vid,
+                    "title": details["title"],
+                    "path": str(existing),
+                    "size": existing.stat().st_size,
+                    "duration": probed.get("duration") or clip_duration,
+                    "quality": quality,
+                    "start": start_sec if is_clip else None,
+                    "end": end_sec if is_clip else None,
+                    "width": probed.get("width") or details.get("width"),
+                    "height": probed.get("height") or details.get("height"),
+                    "vcodec": probed.get("vcodec"),
+                    "acodec": probed.get("acodec"),
+                    "preview_image": preview_image,
+                    "preview_clip": preview_clip,
+                    "notes": notes,
+                    "already_existed": True,
+                }
+
         say("checking format and disk space")
         opts = _format_options(quality)
         if rate_limit is not None:
@@ -335,12 +335,7 @@ def download(url: str, quality: str = "1080p", start: str = "", end: str = "") -
             opts["download_ranges"] = download_range_func(None, [(start_sec, end_sec)])
             opts["force_keyframes_at_cuts"] = True
 
-        video_url = f"https://www.youtube.com/watch?v={vid}"
-        try:
-            with youtube._ydl(**opts, skip_download=True) as ydl:
-                probe = ydl.extract_info(video_url, download=False)
-        except yt_dlp.utils.DownloadError as error:
-            raise youtube._explain(error) from error
+        probe, _ = youtube.extract(vid, **opts, skip_download=True)
 
         est_bytes = _estimate_size(probe, clip_duration, full_duration)
         _check_disk_space(dl_dir, est_bytes)
@@ -370,11 +365,7 @@ def download(url: str, quality: str = "1080p", start: str = "", end: str = "") -
                 "outtmpl": str(tmp_dir / "download.%(ext)s"),
                 "progress_hooks": [hook],
             }
-            try:
-                with youtube._ydl(**dl_opts) as ydl:
-                    raw = ydl.extract_info(video_url, download=True)
-            except yt_dlp.utils.DownloadError as error:
-                raise youtube._explain(error) from error
+            raw, _ = youtube.extract(vid, download=True, **dl_opts)
 
             produced = _find_downloaded_file(tmp_dir)
             if not produced or produced.stat().st_size == 0:
@@ -424,7 +415,10 @@ def download(url: str, quality: str = "1080p", start: str = "", end: str = "") -
             "already_existed": False,
         }
 
-    return watch._job(vid, job_key, work)
+    result = watch._job(vid, job_key, work)
+    if not Path(result["path"]).is_file():  # finished earlier, then deleted before anyone asked for the result
+        result = watch._job(vid, job_key, work)
+    return result
 
 
 def _format_size(num_bytes: int) -> str:

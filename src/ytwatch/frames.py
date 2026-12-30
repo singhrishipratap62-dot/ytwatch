@@ -6,6 +6,7 @@ import math
 import os
 import re
 import subprocess
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -210,7 +211,7 @@ def preview_clip(
         ":h='if(gt(iw,ih),trunc(min(480,ih)/2)*2,-2)'"
     )
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(f".{out.stem}.{os.getpid()}.tmp.mp4")
+    tmp = out.with_name(f".{out.stem}.{uuid.uuid4().hex}.tmp.mp4")
 
     def encode(extra_args: list[str]) -> None:
         cmd = [

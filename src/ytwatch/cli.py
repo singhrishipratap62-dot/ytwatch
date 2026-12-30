@@ -185,3 +185,7 @@ def main() -> None:
             time.sleep(1)
         except WatchError as error:
             sys.exit(f"Error: {error}")
+
+
+if __name__ == "__main__":  # the relay login service starts it this way
+    main()

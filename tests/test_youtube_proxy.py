@@ -98,3 +98,39 @@ def test_bot_refusal_through_the_relay_does_not_say_to_set_up_the_relay(monkeypa
     monkeypatch.setenv("YTWATCH_PROXY", "http://ytwatch:secret-pw@100.64.0.1:8899")
     text = str(_explain(Exception("ERROR: [youtube] Sign in to confirm you're not a bot.")))
     assert "even through the relay" in text and "Set up" not in text
+
+
+def _fake_answers(monkeypatch, answers):
+    """Each answer is a video dict, or None for YouTube's "not a bot" refusal."""
+    class Fake:
+        def __init__(self, opts): self.log = opts["logger"]
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+
+        def extract_info(self, url, download=False):
+            answer = answers.pop(0)
+            if answer is None:
+                self.log.warning("[youtube] Sign in to confirm you're not a bot.")
+                return {"duration": None}
+            return answer
+
+    monkeypatch.setattr(youtube.yt_dlp, "YoutubeDL", Fake)
+    waits = []
+    monkeypatch.setattr(youtube.time, "sleep", waits.append)
+    return waits
+
+
+def test_refusals_through_the_relay_are_retried(monkeypatch):
+    monkeypatch.setenv("YTWATCH_PROXY", "http://ytwatch:secret-pw@100.64.0.1:8899")
+    waits = _fake_answers(monkeypatch, [None, None, {"duration": 9}])
+    assert youtube.extract("aircAruvnKk")[0] == {"duration": 9}
+    assert waits == [0, 3, 8]
+    _fake_answers(monkeypatch, [None, None, None])
+    assert "even through the relay" in youtube.fetch_info("aircAruvnKk")["problem"]
+
+
+def test_refusals_without_a_relay_are_not_retried(monkeypatch):
+    monkeypatch.delenv("YTWATCH_PROXY", raising=False)
+    waits = _fake_answers(monkeypatch, [None])
+    assert "Set up the relay" in youtube.fetch_info("aircAruvnKk")["problem"]
+    assert waits == [0]

@@ -289,3 +289,10 @@ def test_run_relay_install_formats_ipv6_proxy_url(tmp_path, monkeypatch):
     assert out_v4 is not None
     assert "YTWATCH_PROXY=http://ytwatch:test-pw-123@100.64.0.5:8899" in out_v4
 
+
+
+def test_login_service_fallback_command_really_starts_the_cli(monkeypatch):
+    monkeypatch.setattr(relay.shutil, "which", lambda name: None)
+    argv = relay._command_argv("127.0.0.1", 8899)
+    done = subprocess.run([*argv[:argv.index("relay") + 1], "--help"], capture_output=True, text=True)
+    assert "--install" in done.stdout

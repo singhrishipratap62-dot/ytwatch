@@ -9,7 +9,6 @@ import time
 import uuid
 from pathlib import Path
 
-import yt_dlp
 from yt_dlp.utils import download_range_func
 
 from . import frames, watch, youtube
@@ -336,12 +335,7 @@ def download(url: str, quality: str = "1080p", start: str = "", end: str = "") -
             opts["download_ranges"] = download_range_func(None, [(start_sec, end_sec)])
             opts["force_keyframes_at_cuts"] = True
 
-        video_url = f"https://www.youtube.com/watch?v={vid}"
-        try:
-            with youtube._ydl(**opts, skip_download=True) as ydl:
-                probe = ydl.extract_info(video_url, download=False)
-        except yt_dlp.utils.DownloadError as error:
-            raise youtube._explain(error) from error
+        probe, _ = youtube.extract(vid, **opts, skip_download=True)
 
         est_bytes = _estimate_size(probe, clip_duration, full_duration)
         _check_disk_space(dl_dir, est_bytes)
@@ -371,11 +365,7 @@ def download(url: str, quality: str = "1080p", start: str = "", end: str = "") -
                 "outtmpl": str(tmp_dir / "download.%(ext)s"),
                 "progress_hooks": [hook],
             }
-            try:
-                with youtube._ydl(**dl_opts) as ydl:
-                    raw = ydl.extract_info(video_url, download=True)
-            except yt_dlp.utils.DownloadError as error:
-                raise youtube._explain(error) from error
+            raw, _ = youtube.extract(vid, download=True, **dl_opts)
 
             produced = _find_downloaded_file(tmp_dir)
             if not produced or produced.stat().st_size == 0:

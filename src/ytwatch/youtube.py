@@ -169,6 +169,26 @@ def _explain(error: Exception) -> WatchError:
     return WatchError(text[:500])
 
 
+def extract(vid: str, download: bool = False, **options) -> tuple[dict, list[str]]:
+    """Ask yt-dlp about a video, or download it. Returns its answer and its warnings.
+
+    YouTube refuses about 1 in 12 requests through the relay as "not a bot", and accepts the same one moments later."""
+    waits = (0, 3, 8) if proxy_url() else (0,)
+    for wait in waits:
+        time.sleep(wait)
+        log = _Quiet()
+        try:
+            with _ydl(logger=log, **options) as ydl:
+                raw = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=download)
+        except yt_dlp.utils.DownloadError as error:
+            if wait == waits[-1] or "not a bot" not in str(error).lower():
+                raise _explain(error) from error
+        else:
+            if wait == waits[-1] or raw.get("duration") or not any("not a bot" in w.lower() for w in log.warnings):
+                return raw, log.warnings
+    raise AssertionError("unreachable")
+
+
 def _why_unplayable(warnings: list[str]) -> str | None:
     """YouTube's own reason for giving no video. yt-dlp only warns about it when stats are still wanted."""
     reasons = [w.removeprefix("[youtube] ") for w in warnings
@@ -179,12 +199,7 @@ def _why_unplayable(warnings: list[str]) -> str | None:
 
 def fetch_info(vid: str) -> dict:
     """Stats, description, chapters and caption tracks. Downloads no video."""
-    try:
-        with _ydl(skip_download=True, ignore_no_formats_error=True) as ydl:
-            raw = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
-            warnings = ydl.params["logger"].warnings
-    except yt_dlp.utils.DownloadError as error:
-        raise _explain(error) from error
+    raw, warnings = extract(vid, skip_download=True, ignore_no_formats_error=True)
     keep = ["title", "channel", "channel_url", "channel_follower_count", "channel_is_verified", "view_count",
             "like_count", "comment_count", "upload_date", "duration", "description", "tags", "categories",
             "language", "live_status", "availability", "age_limit", "width", "height"]
@@ -308,11 +323,7 @@ def download(vid: str, folder: Path, what: str) -> Path:
         options |= {"format": "bv/b", "format_sort": ["+res", "vcodec:h264"]}
     else:
         options |= {"format": "ba[abr<=80]/ba/b"}
-    try:
-        with _ydl(**options) as ydl:
-            ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=True)
-    except yt_dlp.utils.DownloadError as error:
-        raise _explain(error) from error
+    extract(vid, download=True, **options)
     path = find_media(folder, what)
     if not path:
         raise WatchError(f"YouTube returned no {what} file.")

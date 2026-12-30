@@ -121,8 +121,10 @@ uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch relay
 - On first run, it generates a random password (stored readable only by your user) and prints the exact `YTWATCH_PROXY=...` line to copy.
 - To run it automatically at login (launchd on macOS, user systemd service on Linux):
   ```bash
-  uvx --from git+https://github.com/singhrishipratap62-dot/ytwatch ytwatch relay --install
+  uv tool install git+https://github.com/singhrishipratap62-dot/ytwatch
+  ytwatch relay --install
   ```
+  Install it with `uv tool install` first: `uvx` runs from a temporary folder that the login service would lose.
   Use `--uninstall` to remove the login service.
 - **Your home computer must be awake** for the server to reach YouTube through the relay.
 

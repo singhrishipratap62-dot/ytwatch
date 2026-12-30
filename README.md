@@ -136,6 +136,8 @@ Set `YTWATCH_PROXY` in your server's MCP config `env` block (or shell environmen
 YTWATCH_PROXY=http://ytwatch:<PASSWORD>@<TAILSCALE_OR_LOCAL_IP>:8899
 ```
 
+YouTube may still refuse some requests from a server as "not a bot". `ytwatch` tries again twice; if it still fails, wait a minute and repeat the request.
+
 Only `http://` proxies are supported (clips use `ffmpeg`, which does not support SOCKS).
 
 **3. Verify on the server**

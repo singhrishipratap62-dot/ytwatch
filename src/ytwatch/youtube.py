@@ -172,7 +172,7 @@ def _explain(error: Exception) -> WatchError:
 def extract(vid: str, download: bool = False, **options) -> tuple[dict, list[str]]:
     """Ask yt-dlp about a video, or download it. Returns its answer and its warnings.
 
-    YouTube refuses about 1 in 12 requests through the relay as "not a bot", and accepts the same one moments later."""
+    YouTube often refuses a server's request as "not a bot", even through the relay, and accepts it moments later."""
     waits = (0, 3, 8) if proxy_url() else (0,)
     for wait in waits:
         time.sleep(wait)

@@ -238,3 +238,7 @@ The second one uses the internet and a real MCP connection.
 ## Working on the code
 
 See [AGENTS.md](AGENTS.md) for how it fits together, and [PLAN.md](PLAN.md) / [BUILD_PLAN.md](BUILD_PLAN.md) for the design.
+
+## Licence
+
+[MIT](LICENSE). It covers this tool, not the videos you save with it.

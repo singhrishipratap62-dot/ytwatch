@@ -2,6 +2,8 @@
 name = "ytwatch"
 version = "0.1.0"
 description = "Lets AI agents watch YouTube videos using their own model"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "mcp>=1.10,<2",
